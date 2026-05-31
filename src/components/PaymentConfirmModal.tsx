@@ -8,11 +8,12 @@ import { FeeValues, TxFee, useEstimatedMaxCollaboratorFee } from '../hooks/Fees'
 import { ConfirmModal, ConfirmModalProps } from './Modal'
 import { AmountSats, BitcoinAddress } from '../libs/JmWalletApi'
 import { jarInitial } from './jars/Jar'
-import { isValidNumber } from '../utils'
+import { factorToPercentage, formatSats, isValidNumber } from '../utils'
 import styles from './PaymentConfirmModal.module.css'
 import { Utxos } from '../context/WalletContext'
 import { UtxoListDisplay } from './Send/ShowUtxos'
 import Divider from './Divider'
+import { AutoCjFeeQuote, CjFeeMode } from './Send/cjFeeQuote'
 
 const feeRange: (txFee: TxFee, txFeeFactor: number) => [number, number] = (txFee, txFeeFactor) => {
   if (txFee.unit !== 'sats/kilo-vbyte') {
@@ -106,6 +107,8 @@ interface PaymentDisplayInfo {
   isSweep: boolean
   isCoinjoin: boolean
   numCollaborators?: number
+  cjFeeMode?: CjFeeMode
+  autoCjFeeQuote?: AutoCjFeeQuote
   feeConfigValues?: FeeValues
   showPrivacyInfo?: boolean
   availableUtxos?: Utxos
@@ -123,6 +126,8 @@ export function PaymentConfirmModal({
     isSweep,
     isCoinjoin,
     numCollaborators,
+    cjFeeMode,
+    autoCjFeeQuote,
     feeConfigValues,
     showPrivacyInfo = true,
     availableUtxos = [],
@@ -203,12 +208,35 @@ export function PaymentConfirmModal({
           </rb.Col>
         </rb.Row>
         {isCoinjoin && (
+          <>
+            <rb.Row>
+              <rb.Col xs={4} md={3} className="text-end">
+                <strong>{t('send.confirm_send_modal.label_num_collaborators')}</strong>
+              </rb.Col>
+              <rb.Col xs={8} md={9} className="text-start">
+                {numCollaborators}
+              </rb.Col>
+            </rb.Row>
+            <rb.Row>
+              <rb.Col xs={4} md={3} className="text-end">
+                <strong>{t('send.confirm_send_modal.label_cj_fee_mode')}</strong>
+              </rb.Col>
+              <rb.Col xs={8} md={9} className="text-start">
+                {t(`send.cj_fee_mode.${cjFeeMode ?? 'manual'}`)}
+              </rb.Col>
+            </rb.Row>
+          </>
+        )}
+        {isCoinjoin && cjFeeMode === 'auto' && autoCjFeeQuote && (
           <rb.Row>
             <rb.Col xs={4} md={3} className="text-end">
-              <strong>{t('send.confirm_send_modal.label_num_collaborators')}</strong>
+              <strong>{t('send.confirm_send_modal.label_auto_fee_limits')}</strong>
             </rb.Col>
             <rb.Col xs={8} md={9} className="text-start">
-              {numCollaborators}
+              {t('send.confirm_send_modal.text_auto_fee_limits', {
+                maxAbs: `${formatSats(autoCjFeeQuote.maxCjFeeAbs)} sats`,
+                maxRel: `${factorToPercentage(autoCjFeeQuote.maxCjFeeRel, 4)}%`,
+              })}
             </rb.Col>
           </rb.Row>
         )}

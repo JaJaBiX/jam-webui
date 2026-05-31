@@ -89,7 +89,7 @@ type OrderTypeProps = {
   isAbsolute?: boolean
   isRelative?: boolean
 }
-interface OrderTableEntry {
+export interface OrderTableEntry {
   type: OrderTypeProps
   counterparty: string // example: "J5Bv3JSxPFWm2Yjb"
   orderId: string // example: "0" (not unique!)
@@ -216,7 +216,7 @@ interface OrderbookTableProps {
   data: TableTypes.Data<OrderTableRow>
 }
 
-const OrderbookTable = ({ data }: OrderbookTableProps) => {
+export const OrderbookTable = ({ data }: OrderbookTableProps) => {
   const { t } = useTranslation()
   const settings = useSettings()
 
@@ -327,7 +327,26 @@ const OrderbookTable = ({ data }: OrderbookTableProps) => {
   )
 }
 
-const offerToTableEntry = (
+export const orderbookEntriesToTableData = (entries: OrderTableEntry[]): TableTypes.Data<OrderTableRow> => {
+  const nodes = entries.map((order, index) => ({
+    ...order,
+    id: `${order.counterparty}_${order.orderId}_${index}`,
+  }))
+
+  return { nodes }
+}
+
+interface OrderbookEntriesTableProps {
+  entries: OrderTableEntry[]
+}
+
+export const OrderbookEntriesTable = ({ entries }: OrderbookEntriesTableProps) => {
+  const tableData = useMemo(() => orderbookEntriesToTableData(entries), [entries])
+
+  return <OrderbookTable data={tableData} />
+}
+
+export const offerToTableEntry = (
   offer: ObwatchApi.Offer,
   fidelityBond: ObwatchApi.FidelityBond | undefined,
   i18n: i18n,
@@ -406,9 +425,9 @@ export function Orderbook({ entries, reload, isReloading, refresh, isRefreshing,
               entry.orderId.toLowerCase().includes(searchVal)
             )
           })
-    const nodes = filteredOrders.map((order) => ({
+    const nodes = filteredOrders.map((order, index) => ({
       ...order,
-      id: `${order.counterparty}_${order.orderId}`,
+      id: `${order.counterparty}_${order.orderId}_${index}`,
       __highlighted: highlightedOrders.includes(order),
       __pinned: pinToTopOrders.includes(order),
     }))

@@ -15,16 +15,19 @@ import FeeConfigModal, { FeeConfigSectionKey } from '../settings/FeeConfigModal'
 import { FeeValues, TxFee, useFeeConfigValues } from '../../hooks/Fees'
 import { useReloadCurrentWalletInfo, useCurrentWalletInfo, CurrentWallet } from '../../context/WalletContext'
 import { useServiceInfo, useReloadServiceInfo } from '../../context/ServiceInfoContext'
-import { useLoadConfigValue } from '../../context/ServiceConfigContext'
+import { useLoadConfigValue, useUpdateConfigValues } from '../../context/ServiceConfigContext'
 import { useWaitForUtxosToBeSpent } from '../../hooks/WaitForUtxosToBeSpent'
 import { routes } from '../../constants/routes'
-import { JM_MINIMUM_MAKERS_DEFAULT } from '../../constants/jm'
+import { FEE_CONFIG_KEYS, JM_MINIMUM_MAKERS_DEFAULT } from '../../constants/jm'
 import { initialNumCollaborators } from './helpers'
+import { AutoCjFeeQuote, CjFeeMode, isAutoCjFeeQuoteReady } from './cjFeeQuote'
 
 const INITIAL_DESTINATION = null
 const INITIAL_SOURCE_JAR_INDEX = null
 const INITIAL_AMOUNT = null
 const INITIAL_IS_COINJOIN = true
+const INITIAL_CJ_FEE_MODE: CjFeeMode = 'manual'
+const INITIAL_CJ_FEE_EXCESS_LIQUIDITY = 3
 
 // set the default to one collaborat
 const DEV_INITIAL_NUM_COLLABORATORS_INPUT = 1
@@ -79,6 +82,8 @@ const createInitialValues = (numCollaborators: number, feeConfigValues: FeeValue
     txFee: feeConfigValues?.tx_fees,
     isCoinJoin: INITIAL_IS_COINJOIN,
     numCollaborators,
+    cjFeeMode: INITIAL_CJ_FEE_MODE,
+    cjFeeExcessLiquidity: INITIAL_CJ_FEE_EXCESS_LIQUIDITY,
   }
 }
 
@@ -93,6 +98,7 @@ export default function Send({ wallet }: SendProps) {
   const serviceInfo = useServiceInfo()
   const reloadServiceInfo = useReloadServiceInfo()
   const loadConfigValue = useLoadConfigValue()
+  const updateConfigValues = useUpdateConfigValues()
 
   const isCoinjoinInProgress = useMemo(() => serviceInfo?.coinjoinInProgress === true, [serviceInfo])
   const isMakerRunning = useMemo(() => serviceInfo?.makerRunning === true, [serviceInfo])
@@ -107,6 +113,7 @@ export default function Send({ wallet }: SendProps) {
   )
 
   const [feeConfigValues, reloadFeeConfigValues] = useFeeConfigValues()
+  const [currentCjFeeMode, setCurrentCjFeeMode] = useState<CjFeeMode>(INITIAL_CJ_FEE_MODE)
   const maxFeesConfigMissing = useMemo(
     () =>
       feeConfigValues && (feeConfigValues.max_cj_fee_abs === undefined || feeConfigValues.max_cj_fee_rel === undefined),
@@ -117,13 +124,8 @@ export default function Send({ wallet }: SendProps) {
   const [paymentSuccessfulInfoAlert, setPaymentSuccessfulInfoAlert] = useState<SimpleAlert>()
 
   const isOperationDisabled = useMemo(
-    () =>
-      maxFeesConfigMissing ||
-      isCoinjoinInProgress ||
-      isMakerRunning ||
-      isRescanningInProgress ||
-      waitForUtxosToBeSpent.length > 0,
-    [maxFeesConfigMissing, isCoinjoinInProgress, isMakerRunning, isRescanningInProgress, waitForUtxosToBeSpent],
+    () => isCoinjoinInProgress || isMakerRunning || isRescanningInProgress || waitForUtxosToBeSpent.length > 0,
+    [isCoinjoinInProgress, isMakerRunning, isRescanningInProgress, waitForUtxosToBeSpent],
   )
   const [isInitializing, setIsInitializing] = useState(!isOperationDisabled)
   const isLoading = useMemo(
@@ -330,6 +332,37 @@ export default function Send({ wallet }: SendProps) {
     return success
   }
 
+  const persistAutoCjFeeQuote = async (quote: AutoCjFeeQuote) => {
+    setIsSending(true)
+    setAlert(undefined)
+
+    try {
+      await updateConfigValues({
+        updates: [
+          {
+            key: FEE_CONFIG_KEYS.max_cj_fee_abs,
+            value: String(quote.maxCjFeeAbs),
+          },
+          {
+            key: FEE_CONFIG_KEYS.max_cj_fee_rel,
+            value: String(quote.maxCjFeeRel),
+          },
+        ],
+      })
+      return true
+    } catch (err: any) {
+      setAlert({
+        variant: 'danger',
+        message: t('send.cj_fee_auto.error_saving_config_failed', {
+          reason: err.message || t('global.errors.reason_unknown'),
+        }),
+      })
+      return false
+    } finally {
+      setIsSending(false)
+    }
+  }
+
   useEffect(() => {
     // hide the abort modal, if a user wants to abort a running transaction,
     // but the transaction failed or succeeded in the meantime
@@ -386,12 +419,40 @@ export default function Send({ wallet }: SendProps) {
         return
       }
 
+      const amountForFeeQuote = values.amount!.isSweep
+        ? sortedAccountBalances[values.sourceJarIndex!].calculatedAvailableBalanceInSats
+        : values.amount!.value!
+
+      if (values.isCoinJoin && values.cjFeeMode === 'manual' && maxFeesConfigMissing) {
+        setAlert({ variant: 'danger', message: t('send.taker_error_message_max_fees_config_missing') })
+        scrollToTop()
+        return
+      }
+
+      if (
+        values.isCoinJoin &&
+        values.cjFeeMode === 'auto' &&
+        !isAutoCjFeeQuoteReady(values.cjFeeQuote, amountForFeeQuote, values.numCollaborators ?? null)
+      ) {
+        setAlert({ variant: 'danger', message: t('send.cj_fee_auto.error_quote_unavailable') })
+        scrollToTop()
+        return
+      }
+
       if (showConfirmSendModal === undefined) {
         setShowConfirmSendModal(values)
         return
       }
 
       setShowConfirmSendModal(undefined)
+
+      if (values.isCoinJoin && values.cjFeeMode === 'auto') {
+        const isConfigSaved = await persistAutoCjFeeQuote(values.cjFeeQuote!)
+        if (!isConfigSaved) {
+          scrollToTop()
+          return
+        }
+      }
 
       const success = values.isCoinJoin
         ? await startCoinjoin(
@@ -404,7 +465,11 @@ export default function Send({ wallet }: SendProps) {
         : await sendPayment(values.sourceJarIndex!, values.destination!.value!, values.amount!.value, values.txFee!)
 
       if (success) {
+        if (values.isCoinJoin && values.cjFeeMode === 'auto') {
+          reloadFeeConfigValues()
+        }
         formRef.current?.resetForm({ values: initialValues })
+        setCurrentCjFeeMode(initialValues.cjFeeMode)
       }
 
       scrollToTop()
@@ -455,7 +520,9 @@ export default function Send({ wallet }: SendProps) {
         </>
       </rb.Fade>
 
-      {maxFeesConfigMissing && <MaxFeeConfigMissingAlert onSuccess={() => reloadFeeConfigValues()} />}
+      {maxFeesConfigMissing && currentCjFeeMode === 'manual' && (
+        <MaxFeeConfigMissingAlert onSuccess={() => reloadFeeConfigValues()} />
+      )}
 
       {alert && (
         <rb.Alert className="slashed-zeroes" variant={alert.variant}>
@@ -489,6 +556,7 @@ export default function Send({ wallet }: SendProps) {
         loadNewWalletAddress={loadNewWalletAddress}
         feeConfigValues={feeConfigValues}
         reloadFeeConfigValues={reloadFeeConfigValues}
+        onFeeModeChange={setCurrentCjFeeMode}
       />
 
       {showConfirmAbortModal && (
@@ -520,7 +588,18 @@ export default function Send({ wallet }: SendProps) {
             isSweep: showConfirmSendModal.amount!.isSweep,
             isCoinjoin: showConfirmSendModal.isCoinJoin,
             numCollaborators: showConfirmSendModal.numCollaborators!,
-            feeConfigValues: { ...feeConfigValues, tx_fees: showConfirmSendModal.txFee },
+            cjFeeMode: showConfirmSendModal.cjFeeMode,
+            autoCjFeeQuote: showConfirmSendModal.cjFeeQuote,
+            feeConfigValues: {
+              ...feeConfigValues,
+              ...(showConfirmSendModal.cjFeeMode === 'auto' && showConfirmSendModal.cjFeeQuote
+                ? {
+                    max_cj_fee_abs: showConfirmSendModal.cjFeeQuote.maxCjFeeAbs,
+                    max_cj_fee_rel: showConfirmSendModal.cjFeeQuote.maxCjFeeRel,
+                  }
+                : {}),
+              tx_fees: showConfirmSendModal.txFee,
+            },
             availableUtxos: (walletInfo?.utxosByJar[showConfirmSendModal.sourceJarIndex!] || [])
               .filter((utxo) => !utxo.frozen)
               .sort((a, b) => a.confirmations - b.confirmations),

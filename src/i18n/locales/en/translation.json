@@ -337,6 +337,45 @@
       "placeholder_config_value_not_present": "Undefined",
       "placeholder_amount_missing_amount": "Enter amount..."
     },
+    "cj_fee_mode": {
+      "label": "Collaborator fee calculation",
+      "auto": "Automatic",
+      "manual": "Manual"
+    },
+    "cj_fee_auto": {
+      "title": "Automatic orderbook calculation",
+      "subtitle": "For {{ amount }} sats, {{ numCollaborators }} collaborators, and {{ excessLiquidity }} extra matching offers.",
+      "excess_liquidity_label": "Excess liquidity",
+      "excess_liquidity_description": "How many more matching offers should be available than the collaborator count.",
+      "status_enter_amount": "Enter amount",
+      "status_loading": "Loading orderbook",
+      "status_error": "Orderbook unavailable",
+      "status_insufficient": "Available: {{ available }} of {{ required }} offers",
+      "status_ready": "Available: {{ count }} offers",
+      "limits_summary": "Limits used for this transaction: {{ maxAbs }} and {{ maxRel }} per collaborator.",
+      "estimated_total": "Estimated maximum collaborator fee:",
+      "retry": "Retry",
+      "error_quote_unavailable": "Automatic collaborator fee calculation is not ready. Check the amount, collaborator count, and orderbook availability.",
+      "error_saving_config_failed": "Could not save automatic collaborator fee limits. Reason: {{ reason }}"
+    },
+    "matching_offers": {
+      "title_one": "Matching offers: {{ count }}",
+      "title_other": "Matching offers: {{ count }}",
+      "empty": "No offers match the current amount and fee limits.",
+      "empty_amount": "Enter an amount to see matching offers.",
+      "empty_manual_limits": "Set manual collaborator fee limits to see matching offers."
+    },
+    "fee_summary": {
+      "auto_title": "Fee summary",
+      "manual_title": "Fee summary",
+      "auto_per_collaborator": "Automatic mode will set maker fee limits to {{ maxAbs }} or {{ maxRel }} per collaborator.",
+      "manual_per_collaborator": "Manual mode uses your current maker fee limits: {{ maxAbs }} or {{ maxRel }} per collaborator.",
+      "auto_total": "With {{ numCollaborators }} collaborators, this is the maximum collaborator fee for this transaction.",
+      "manual_total": "With {{ numCollaborators }} collaborators, this is the maximum collaborator fee allowed by your limits.",
+      "auto_liquidity": "Automatic mode selected {{ matching }} of {{ amountCompatible }} amount-compatible offers; {{ required }} are required by your collaborator and liquidity settings.",
+      "manual_liquidity": "{{ accepted }} of {{ matching }} amount-compatible offers are within your manual limits.",
+      "total_prefix": "Maximum collaborator fee:"
+    },
     "confirm_send_modal": {
       "title": "Confirm payment",
       "label_amount": "Amount",
@@ -348,6 +387,9 @@
       "label_num_collaborators": "Collaborators",
       "text_collaborative_tx_enabled": "Payment with privacy improvement",
       "text_collaborative_tx_disabled": "Payment without privacy improvement",
+      "label_cj_fee_mode": "Collaborator fee mode",
+      "label_auto_fee_limits": "Auto fee limits",
+      "text_auto_fee_limits": "{{ maxAbs }} and {{ maxRel }} per collaborator",
       "label_estimated_max_collaborator_fee": "Collaborator fee",
       "text_estimated_max_collaborator_fee_info_popover": "This value represents a maximum upper limit. The actual fee is likely to be much lower.",
       "label_miner_fee": "Mining fee",

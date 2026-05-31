@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { Field, Formik, FormikErrors, FormikProps, useField } from 'formik'
 import * as rb from 'react-bootstrap'
@@ -13,6 +13,8 @@ import { AmountValue } from '../BitcoinAmountInput'
 import CollaboratorsSelector from './CollaboratorsSelector'
 import { SweepBreakdown } from './SweepBreakdown'
 import FeeBreakdown from './FeeBreakdown'
+import CjFeeModeSelector from './CjFeeModeSelector'
+import AutoCjFeeEstimator from './AutoCjFeeEstimator'
 import Accordion from '../Accordion'
 import Balance from '../Balance'
 import FeeConfigModal, { FeeConfigSectionKey } from '../settings/FeeConfigModal'
@@ -28,10 +30,12 @@ import {
 import { AccountBalanceSummary } from '../../context/BalanceSummary'
 import { WalletInfo, CurrentWallet } from '../../context/WalletContext'
 import { useSettings } from '../../context/SettingsContext'
+import { formatBtcDisplayValue } from '../../utils'
 import styles from './SendForm.module.css'
 import { TxFeeInputField, validateTxFee } from '../settings/TxFeeInputField'
 import { useServiceInfo } from '../../context/ServiceInfoContext'
 import { isFeatureEnabled } from '../../constants/features'
+import { AutoCjFeeQuote, CjFeeMode, isAutoCjFeeQuoteReady } from './cjFeeQuote'
 
 type CollaborativeTransactionOptionsProps = {
   selectedAmount?: AmountValue
@@ -42,6 +46,11 @@ type CollaborativeTransactionOptionsProps = {
   minNumCollaborators: number
   numCollaborators: number | null
   setNumCollaborators: (val: number | null) => void
+  feeMode: CjFeeMode
+  setFeeMode: (val: CjFeeMode) => void
+  excessLiquidity: number
+  setExcessLiquidity: (val: number) => void
+  setAutoFeeQuote: (val: AutoCjFeeQuote | undefined) => void
   feeConfigValues?: FeeValues
   reloadFeeConfigValues: () => void
 }
@@ -55,6 +64,11 @@ function CollaborativeTransactionOptions({
   minNumCollaborators,
   feeConfigValues,
   reloadFeeConfigValues,
+  feeMode,
+  setFeeMode,
+  excessLiquidity,
+  setExcessLiquidity,
+  setAutoFeeQuote,
 }: CollaborativeTransactionOptionsProps) {
   const { t } = useTranslation()
   const settings = useSettings()
@@ -72,6 +86,14 @@ function CollaborativeTransactionOptions({
     isCoinjoin: true,
   })
 
+  const amountSats = useMemo(
+    () =>
+      selectedAmount?.isSweep
+        ? (sourceJarBalance?.calculatedAvailableBalanceInSats ?? null)
+        : (selectedAmount?.value ?? null),
+    [selectedAmount, sourceJarBalance],
+  )
+
   return (
     <>
       <CollaboratorsSelector
@@ -81,77 +103,88 @@ function CollaborativeTransactionOptions({
         disabled={isLoading || disabled}
       />
 
-      <rb.Form.Group className="mt-4">
-        <rb.Form.Label className="mb-0">
-          {t('send.fee_breakdown.title', {
-            maxCollaboratorFee: estimatedMaxCollaboratorFee !== null ? '≤' : '...',
-          })}
-          {estimatedMaxCollaboratorFee !== null && (
-            <Balance
-              valueString={String(estimatedMaxCollaboratorFee)}
-              convertToUnit={settings.unit}
-              showBalance={true}
+      <CjFeeModeSelector value={feeMode} onChange={setFeeMode} disabled={isLoading || disabled} />
+
+      {feeMode === 'manual' && (
+        <rb.Form.Group className="mt-4">
+          <rb.Form.Label className="mb-0">
+            {t('send.fee_breakdown.title', {
+              maxCollaboratorFee: estimatedMaxCollaboratorFee !== null ? '≤' : '...',
+            })}
+            {estimatedMaxCollaboratorFee !== null && (
+              <Balance
+                valueString={String(estimatedMaxCollaboratorFee)}
+                convertToUnit={settings.unit}
+                showBalance={true}
+              />
+            )}
+          </rb.Form.Label>
+          <rb.Form.Text className="d-block text-secondary mb-2">
+            <Trans
+              i18nKey="send.fee_breakdown.subtitle"
+              components={{
+                1: (
+                  <span
+                    onClick={() => {
+                      setActiveFeeConfigModalSection('cj_fee')
+                      setShowFeeConfigModal(true)
+                    }}
+                    className="text-decoration-underline link-secondary"
+                  />
+                ),
+              }}
+            />
+          </rb.Form.Text>
+          <rb.Form.Text className="d-flex align-items-center mb-4">
+            <Sprite className="rounded-circle border border-1 me-2" symbol="info" width="18" height="18" />
+            <Trans
+              i18nKey="send.fee_breakdown.alert_collaborator_fee_note"
+              parent="div"
+              components={{
+                1: (
+                  <span
+                    onClick={() => {
+                      setActiveFeeConfigModalSection('tx_fee')
+                      setShowFeeConfigModal(true)
+                    }}
+                    className="text-decoration-underline link-secondary"
+                  />
+                ),
+              }}
+            />
+          </rb.Form.Text>
+
+          <FeeBreakdown
+            feeConfigValues={feeConfigValues}
+            numCollaborators={selectedNumCollaborators ?? null}
+            amount={amountSats}
+            onClick={() => {
+              setActiveFeeConfigModalSection('cj_fee')
+              setShowFeeConfigModal(true)
+            }}
+          />
+
+          {showFeeConfigModal && (
+            <FeeConfigModal
+              show={showFeeConfigModal}
+              onSuccess={() => reloadFeeConfigValues()}
+              onHide={() => setShowFeeConfigModal(false)}
+              defaultActiveSectionKey={activeFeeConfigModalSection}
             />
           )}
-        </rb.Form.Label>
-        <rb.Form.Text className="d-block text-secondary mb-2">
-          <Trans
-            i18nKey="send.fee_breakdown.subtitle"
-            components={{
-              1: (
-                <span
-                  onClick={() => {
-                    setActiveFeeConfigModalSection('cj_fee')
-                    setShowFeeConfigModal(true)
-                  }}
-                  className="text-decoration-underline link-secondary"
-                />
-              ),
-            }}
-          />
-        </rb.Form.Text>
-        <rb.Form.Text className="d-flex align-items-center mb-4">
-          <Sprite className="rounded-circle border border-1 me-2" symbol="info" width="18" height="18" />
-          <Trans
-            i18nKey="send.fee_breakdown.alert_collaborator_fee_note"
-            parent="div"
-            components={{
-              1: (
-                <span
-                  onClick={() => {
-                    setActiveFeeConfigModalSection('tx_fee')
-                    setShowFeeConfigModal(true)
-                  }}
-                  className="text-decoration-underline link-secondary"
-                />
-              ),
-            }}
-          />
-        </rb.Form.Text>
+        </rb.Form.Group>
+      )}
 
-        <FeeBreakdown
-          feeConfigValues={feeConfigValues}
-          numCollaborators={selectedNumCollaborators ?? null}
-          amount={
-            selectedAmount?.isSweep
-              ? (sourceJarBalance?.calculatedAvailableBalanceInSats ?? null)
-              : (selectedAmount?.value ?? null)
-          }
-          onClick={() => {
-            setActiveFeeConfigModalSection('cj_fee')
-            setShowFeeConfigModal(true)
-          }}
-        />
-
-        {showFeeConfigModal && (
-          <FeeConfigModal
-            show={showFeeConfigModal}
-            onSuccess={() => reloadFeeConfigValues()}
-            onHide={() => setShowFeeConfigModal(false)}
-            defaultActiveSectionKey={activeFeeConfigModalSection}
-          />
-        )}
-      </rb.Form.Group>
+      <AutoCjFeeEstimator
+        amountSats={amountSats}
+        numCollaborators={selectedNumCollaborators ?? null}
+        feeMode={feeMode}
+        excessLiquidity={excessLiquidity}
+        onExcessLiquidityChange={setExcessLiquidity}
+        feeConfigValues={feeConfigValues}
+        onQuoteChange={setAutoFeeQuote}
+        disabled={isLoading || disabled}
+      />
     </>
   )
 }
@@ -214,6 +247,9 @@ export interface SendFormValues {
   txFee?: TxFee
   isCoinJoin: boolean
   numCollaborators?: number
+  cjFeeMode: CjFeeMode
+  cjFeeExcessLiquidity: number
+  cjFeeQuote?: AutoCjFeeQuote
 }
 
 interface InnerSendFormProps {
@@ -226,6 +262,7 @@ interface InnerSendFormProps {
   minNumCollaborators: number
   feeConfigValues?: FeeValues
   reloadFeeConfigValues: () => void
+  onFeeModeChange?: (mode: CjFeeMode) => void
   disabled?: boolean
 }
 
@@ -239,13 +276,14 @@ const InnerSendForm = ({
   minNumCollaborators,
   feeConfigValues,
   reloadFeeConfigValues,
+  onFeeModeChange,
   disabled = false,
 }: InnerSendFormProps) => {
   const { t } = useTranslation()
   const serviceInfo = useServiceInfo()
   const amountField = useField<AmountValue>('amount')
-  const amountMeta = amountField[1]
   const amountHelper = amountField[2]
+  const { setFieldValue } = props
 
   const jarBalances = useMemo(() => {
     if (!walletInfo) return []
@@ -272,17 +310,62 @@ const InnerSendForm = ({
   const showCoinjoinPreconditionViolationAlert =
     !isLoading && !disabled && props.values.isCoinJoin && sourceJarCoinjoinPreconditionSummary?.isFulfilled === false
 
-  //Effect to change the field value whenever the sourceJarBalance changes (sourceJarBalance will change when quick freeze/unfreeze is performed or different source jar is selected)
+  const amountSats = useMemo(
+    () =>
+      props.values.amount?.isSweep
+        ? (sourceJarBalance?.calculatedAvailableBalanceInSats ?? null)
+        : (props.values.amount?.value ?? null),
+    [props.values.amount, sourceJarBalance],
+  )
+
+  const isAutoFeeSubmitDisabled = useMemo(
+    () =>
+      props.values.isCoinJoin &&
+      props.values.cjFeeMode === 'auto' &&
+      !isAutoCjFeeQuoteReady(props.values.cjFeeQuote, amountSats, props.values.numCollaborators ?? null),
+    [
+      amountSats,
+      props.values.cjFeeMode,
+      props.values.cjFeeQuote,
+      props.values.isCoinJoin,
+      props.values.numCollaborators,
+    ],
+  )
+
+  const setFeeMode = useCallback(
+    (val: CjFeeMode) => {
+      setFieldValue('cjFeeMode', val, true)
+      onFeeModeChange && onFeeModeChange(val)
+    },
+    [onFeeModeChange, setFieldValue],
+  )
+
+  const setExcessLiquidity = useCallback(
+    (val: number) => setFieldValue('cjFeeExcessLiquidity', val, true),
+    [setFieldValue],
+  )
+
+  const setAutoFeeQuote = useCallback(
+    (val: AutoCjFeeQuote | undefined) => setFieldValue('cjFeeQuote', val, false),
+    [setFieldValue],
+  )
+
+  // Keep sweep display in sync with the selected source jar without resetting manually entered amount.
   useEffect(() => {
     if (!sourceJarBalance) return
+    if (props.values.amount?.isSweep !== true) return
+
+    const displayValue = formatBtcDisplayValue(sourceJarBalance.calculatedAvailableBalanceInSats)
+    if (props.values.amount.displayValue === displayValue) return
+
     amountHelper.setValue(
-      amountMeta.initialValue || {
-        value: null,
-        isSweep: false,
+      {
+        ...props.values.amount,
+        displayValue,
       },
       true,
     )
-  }, [sourceJarBalance, amountHelper, amountMeta.initialValue])
+  }, [sourceJarBalance, amountHelper, props.values.amount])
 
   return (
     <>
@@ -361,6 +444,11 @@ const InnerSendForm = ({
               minNumCollaborators={minNumCollaborators}
               numCollaborators={props.values.numCollaborators ?? null}
               setNumCollaborators={(val) => props.setFieldValue('numCollaborators', val, true)}
+              feeMode={props.values.cjFeeMode}
+              setFeeMode={setFeeMode}
+              excessLiquidity={props.values.cjFeeExcessLiquidity}
+              setExcessLiquidity={setExcessLiquidity}
+              setAutoFeeQuote={setAutoFeeQuote}
               feeConfigValues={feeConfigValues}
               reloadFeeConfigValues={reloadFeeConfigValues}
             />
@@ -383,7 +471,7 @@ const InnerSendForm = ({
           isSubmitting={props.isSubmitting}
           isCoinJoin={props.values.isCoinJoin}
           isPreconditionFulfilled={sourceJarCoinjoinPreconditionSummary?.isFulfilled !== false}
-          disabled={disabled || props.isSubmitting || isLoading}
+          disabled={disabled || props.isSubmitting || isLoading || isAutoFeeSubmitDisabled}
         />
       </rb.Form>
     </>

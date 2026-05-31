@@ -4,15 +4,18 @@ import classNames from 'classnames'
 import Balance from '../Balance'
 import * as rb from 'react-bootstrap'
 import { useSettings } from '../../context/SettingsContext'
-import { factorToPercentage, formatSats } from '../../utils'
+import { factorToPercentage, formatSats, isValidNumber } from '../../utils'
 import { FeeValues } from '../../hooks/Fees'
 import { AmountSats } from '../../libs/JmWalletApi'
+import type { CjFeeLimitKind } from './cjFeeQuote'
 
 interface FeeBreakdownProps {
   feeConfigValues?: FeeValues
   numCollaborators: number | null
   amount: number | null
   onClick?: () => void
+  highlightEqualFees?: boolean
+  highlightedFee?: CjFeeLimitKind | 'both'
 }
 
 type FeeCardProps = {
@@ -64,54 +67,60 @@ const FeeBreakdown = ({
   numCollaborators,
   amount,
   onClick = () => {},
+  highlightEqualFees = false,
+  highlightedFee,
 }: PropsWithChildren<FeeBreakdownProps>) => {
   const { t } = useTranslation()
 
   /** eg: "0.03%" */
-  const maxSettingsRelativeFee = useMemo(
-    () =>
-      feeConfigValues?.max_cj_fee_rel
-        ? `${factorToPercentage(feeConfigValues.max_cj_fee_rel)}%`
-        : t('send.fee_breakdown.placeholder_config_value_not_present'),
-    [feeConfigValues, t],
-  )
+  const maxSettingsRelativeFee = useMemo(() => {
+    const maxCjFeeRel = feeConfigValues?.max_cj_fee_rel
+    return isValidNumber(maxCjFeeRel)
+      ? `${factorToPercentage(maxCjFeeRel!)}%`
+      : t('send.fee_breakdown.placeholder_config_value_not_present')
+  }, [feeConfigValues, t])
 
   /** eg: 44658 (expressed in sats) */
-  const maxEstimatedRelativeFee = useMemo(
-    () =>
-      feeConfigValues?.max_cj_fee_rel && numCollaborators && amount && amount > 0
-        ? Math.ceil(amount * feeConfigValues.max_cj_fee_rel) * numCollaborators
-        : null,
-    [feeConfigValues, amount, numCollaborators],
-  )
+  const maxEstimatedRelativeFee = useMemo(() => {
+    const maxCjFeeRel = feeConfigValues?.max_cj_fee_rel
+    return isValidNumber(maxCjFeeRel) && numCollaborators && amount && amount > 0
+      ? Math.ceil(amount * maxCjFeeRel!) * numCollaborators
+      : null
+  }, [feeConfigValues, amount, numCollaborators])
 
   /** eg: "8,636 sats" */
-  const maxSettingsAbsoluteFee = useMemo(
-    () =>
-      feeConfigValues?.max_cj_fee_abs
-        ? `${formatSats(feeConfigValues.max_cj_fee_abs)} sats`
-        : t('send.fee_breakdown.placeholder_config_value_not_present'),
-    [feeConfigValues, t],
-  )
+  const maxSettingsAbsoluteFee = useMemo(() => {
+    const maxCjFeeAbs = feeConfigValues?.max_cj_fee_abs
+    return isValidNumber(maxCjFeeAbs)
+      ? `${formatSats(maxCjFeeAbs!)} sats`
+      : t('send.fee_breakdown.placeholder_config_value_not_present')
+  }, [feeConfigValues, t])
 
   /** eg: 77724 (expressed in sats) */
-  const maxEstimatedAbsoluteFee = useMemo(
-    () =>
-      feeConfigValues?.max_cj_fee_abs && numCollaborators ? feeConfigValues.max_cj_fee_abs * numCollaborators : null,
-    [feeConfigValues, numCollaborators],
-  )
+  const maxEstimatedAbsoluteFee = useMemo(() => {
+    const maxCjFeeAbs = feeConfigValues?.max_cj_fee_abs
+    return isValidNumber(maxCjFeeAbs) && numCollaborators ? maxCjFeeAbs! * numCollaborators : null
+  }, [feeConfigValues, numCollaborators])
 
-  const isAbsoluteFeeHighlighted = useMemo(
-    () =>
-      maxEstimatedAbsoluteFee && maxEstimatedRelativeFee ? maxEstimatedAbsoluteFee > maxEstimatedRelativeFee : false,
-    [maxEstimatedAbsoluteFee, maxEstimatedRelativeFee],
-  )
+  const isAbsoluteFeeHighlighted = useMemo(() => {
+    if (highlightedFee) return highlightedFee === 'absolute' || highlightedFee === 'both'
+    if (!isValidNumber(maxEstimatedAbsoluteFee) || !isValidNumber(maxEstimatedRelativeFee)) return false
 
-  const isRelativeFeeHighlighted = useMemo(
-    () =>
-      maxEstimatedAbsoluteFee && maxEstimatedRelativeFee ? maxEstimatedRelativeFee > maxEstimatedAbsoluteFee : false,
-    [maxEstimatedAbsoluteFee, maxEstimatedRelativeFee],
-  )
+    return (
+      maxEstimatedAbsoluteFee! > maxEstimatedRelativeFee! ||
+      (highlightEqualFees && maxEstimatedAbsoluteFee === maxEstimatedRelativeFee)
+    )
+  }, [highlightEqualFees, highlightedFee, maxEstimatedAbsoluteFee, maxEstimatedRelativeFee])
+
+  const isRelativeFeeHighlighted = useMemo(() => {
+    if (highlightedFee) return highlightedFee === 'relative' || highlightedFee === 'both'
+    if (!isValidNumber(maxEstimatedAbsoluteFee) || !isValidNumber(maxEstimatedRelativeFee)) return false
+
+    return (
+      maxEstimatedRelativeFee! > maxEstimatedAbsoluteFee! ||
+      (highlightEqualFees && maxEstimatedRelativeFee === maxEstimatedAbsoluteFee)
+    )
+  }, [highlightEqualFees, highlightedFee, maxEstimatedAbsoluteFee, maxEstimatedRelativeFee])
 
   return (
     <rb.Row className="mb-2">

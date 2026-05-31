@@ -334,6 +334,45 @@
       "placeholder_config_value_not_present": "Неопределенный",
       "placeholder_amount_missing_amount": "Введите сумму"
     },
+    "cj_fee_mode": {
+      "label": "Расчет платы за сотрудничество",
+      "auto": "Автоматически",
+      "manual": "Вручную"
+    },
+    "cj_fee_auto": {
+      "title": "Автоматический расчет по ордербуку",
+      "subtitle": "Для суммы {{ amount }} sats, {{ numCollaborators }} соавторов и {{ excessLiquidity }} дополнительных подходящих офферов.",
+      "excess_liquidity_label": "Избыточная ликвидность",
+      "excess_liquidity_description": "Насколько больше должно быть подходящих офферов, чем число соавторов.",
+      "status_enter_amount": "Введите сумму",
+      "status_loading": "Загрузка ордербука",
+      "status_error": "Ордербук недоступен",
+      "status_insufficient": "Доступно: {{ available }} из {{ required }} офферов",
+      "status_ready": "Доступно: {{ count }} офферов",
+      "limits_summary": "Для этой транзакции будут использованы лимиты: {{ maxAbs }} и {{ maxRel }} на соавтора.",
+      "estimated_total": "Предполагаемая максимальная плата за сотрудничество:",
+      "retry": "Повторить",
+      "error_quote_unavailable": "Автоматический расчет платы за сотрудничество не готов. Проверьте сумму, число соавторов и доступность ордербука.",
+      "error_saving_config_failed": "Не удалось сохранить автоматические лимиты платы за сотрудничество. Причина: {{ reason }}"
+    },
+    "matching_offers": {
+      "title_one": "Подходящие офферы: {{ count }}",
+      "title_other": "Подходящие офферы: {{ count }}",
+      "empty": "Нет офферов, подходящих по текущей сумме и лимитам комиссии.",
+      "empty_amount": "Введите сумму, чтобы увидеть подходящие офферы.",
+      "empty_manual_limits": "Установите ручные лимиты платы за сотрудничество, чтобы увидеть подходящие офферы."
+    },
+    "fee_summary": {
+      "auto_title": "Сводка по комиссии",
+      "manual_title": "Сводка по комиссии",
+      "auto_per_collaborator": "Автоматический режим установит лимиты комиссии мейкеров: {{ maxAbs }} или {{ maxRel }} на соавтора.",
+      "manual_per_collaborator": "Ручной режим использует текущие лимиты комиссии мейкеров: {{ maxAbs }} или {{ maxRel }} на соавтора.",
+      "auto_total": "Для {{ numCollaborators }} соавторов это максимальная плата за сотрудничество в этой транзакции.",
+      "manual_total": "Для {{ numCollaborators }} соавторов это максимальная плата за сотрудничество, разрешенная вашими лимитами.",
+      "auto_liquidity": "Автоматический режим выбрал {{ matching }} из {{ amountCompatible }} подходящих по сумме офферов; по настройкам соавторов и ликвидности нужно {{ required }}.",
+      "manual_liquidity": "{{ accepted }} из {{ matching }} подходящих по сумме офферов проходят ваши ручные лимиты.",
+      "total_prefix": "Максимальная плата за сотрудничество:"
+    },
     "confirm_send_modal": {
       "title": "Подтвердить платеж",
       "label_amount": "Сумма",
@@ -345,6 +384,9 @@
       "label_num_collaborators": "Соавторы",
       "text_collaborative_tx_enabled": "Совместная Транзакция",
       "text_collaborative_tx_disabled": "Обычный (прямой) платеж",
+      "label_cj_fee_mode": "Режим платы за сотрудничество",
+      "label_auto_fee_limits": "Автоматические лимиты комиссии",
+      "text_auto_fee_limits": "{{ maxAbs }} и {{ maxRel }} на соавтора",
       "label_estimated_max_collaborator_fee": "Комиссия за сотрудничество",
       "text_estimated_max_collaborator_fee_info_popover": "Это значение представляет собой максимальный верхний предел. Фактическая комиссия, скорее всего, будет намного ниже.",
       "label_miner_fee": "Комиссия за майнинг",
