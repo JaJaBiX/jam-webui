@@ -366,15 +366,21 @@
       "empty_manual_limits": "Set manual collaborator fee limits to see matching offers."
     },
     "fee_summary": {
-      "auto_title": "Fee summary",
-      "manual_title": "Fee summary",
-      "auto_per_collaborator": "Automatic mode will set maker fee limits to {{ maxAbs }} or {{ maxRel }} per collaborator.",
-      "manual_per_collaborator": "Manual mode uses your current maker fee limits: {{ maxAbs }} or {{ maxRel }} per collaborator.",
-      "auto_total": "With {{ numCollaborators }} collaborators, this is the maximum collaborator fee for this transaction.",
-      "manual_total": "With {{ numCollaborators }} collaborators, this is the maximum collaborator fee allowed by your limits.",
-      "auto_liquidity": "Automatic mode selected {{ matching }} of {{ amountCompatible }} amount-compatible offers; {{ required }} are required by your collaborator and liquidity settings.",
-      "manual_liquidity": "{{ accepted }} of {{ matching }} amount-compatible offers are within your manual limits.",
-      "total_prefix": "Maximum collaborator fee:"
+      "title": "Fee summary",
+      "total": "Total fees",
+      "collaborator_fee": "Collaborator fee",
+      "bitcoin_fee": "Bitcoin mining fee",
+      "bitcoin_fee_unknown": "Known after fee estimation",
+      "total_unknown": "Known after fee estimation",
+      "calculating": "Calculating...",
+      "details_title": "Calculation",
+      "details_total": "Total fees are shown as collaborator fee plus Bitcoin mining fee.",
+      "details_auto_cjfee": "Automatic mode uses limits {{ maxAbs }} or {{ maxRel }} per collaborator. It selected {{ matching }} of {{ amountCompatible }} amount-compatible offers; {{ required }} are required by your settings.",
+      "details_manual_cjfee": "Manual mode uses your current limits {{ maxAbs }} or {{ maxRel }} per collaborator. {{ accepted }} of {{ matching }} amount-compatible offers pass these limits.",
+      "details_mining_estimate": "Bitcoin mining fee is estimated with JoinMarket's pre-selection model: {{ numCollaborators }} times a 3-input / 2-output native SegWit transaction at {{ feeRate }}. The actual fee can change when makers respond.",
+      "details_mining_loading": "Bitcoin mining fee is being estimated by JoinMarket.",
+      "details_mining_unavailable": "Bitcoin mining fee estimate is currently unavailable.",
+      "details_mining_target": "Bitcoin mining fee is configured as {{ miningFeeSetting }}. The exact sats amount is known after JoinMarket gets the fee estimate."
     },
     "confirm_send_modal": {
       "title": "Confirm payment",

@@ -4,7 +4,6 @@ import { FormikProps } from 'formik'
 import { useTranslation } from 'react-i18next'
 import * as rb from 'react-bootstrap'
 import * as Api from '../../libs/JmWalletApi'
-import { isDevMode } from '../../constants/debugFeatures'
 import PageTitle from '../PageTitle'
 import Sprite from '../Sprite'
 import { SendForm, SendFormValues } from './SendForm'
@@ -19,7 +18,7 @@ import { useLoadConfigValue, useUpdateConfigValues } from '../../context/Service
 import { useWaitForUtxosToBeSpent } from '../../hooks/WaitForUtxosToBeSpent'
 import { routes } from '../../constants/routes'
 import { FEE_CONFIG_KEYS, JM_MINIMUM_MAKERS_DEFAULT } from '../../constants/jm'
-import { initialNumCollaborators } from './helpers'
+import { initialNumCollaborators, isValidNumCollaborators } from './helpers'
 import { AutoCjFeeQuote, CjFeeMode, isAutoCjFeeQuoteReady } from './cjFeeQuote'
 
 const INITIAL_DESTINATION = null
@@ -28,9 +27,75 @@ const INITIAL_AMOUNT = null
 const INITIAL_IS_COINJOIN = true
 const INITIAL_CJ_FEE_MODE: CjFeeMode = 'manual'
 const INITIAL_CJ_FEE_EXCESS_LIQUIDITY = 3
+const SEND_FORM_PREFERENCES_STORAGE_KEY = 'jam.send.form.preferences.v1'
 
-// set the default to one collaborat
-const DEV_INITIAL_NUM_COLLABORATORS_INPUT = 1
+type SendFormPreferences = {
+  txFee?: TxFee
+  isCoinJoin?: boolean
+  numCollaborators?: number
+  cjFeeMode?: CjFeeMode
+  cjFeeExcessLiquidity?: number
+}
+
+const isRecord = (val: unknown): val is Record<string, unknown> => typeof val === 'object' && val !== null
+
+const finiteNumberOrUndefined = (val: unknown) => (typeof val === 'number' && Number.isFinite(val) ? val : undefined)
+
+const parseStoredTxFee = (val: unknown): TxFee | undefined => {
+  if (!isRecord(val)) return undefined
+
+  const value = finiteNumberOrUndefined(val.value)
+  if (value === undefined) return undefined
+
+  return {
+    value,
+    unit: val.unit === 'blocks' || val.unit === 'sats/kilo-vbyte' ? val.unit : undefined,
+  }
+}
+
+const parseSendFormPreferences = (val: unknown): SendFormPreferences => {
+  if (!isRecord(val)) return {}
+
+  const numCollaborators = finiteNumberOrUndefined(val.numCollaborators)
+  const cjFeeExcessLiquidity = finiteNumberOrUndefined(val.cjFeeExcessLiquidity)
+
+  return {
+    txFee: parseStoredTxFee(val.txFee),
+    isCoinJoin: typeof val.isCoinJoin === 'boolean' ? val.isCoinJoin : undefined,
+    numCollaborators: numCollaborators !== undefined ? Math.floor(numCollaborators) : undefined,
+    cjFeeMode: val.cjFeeMode === 'auto' || val.cjFeeMode === 'manual' ? val.cjFeeMode : undefined,
+    cjFeeExcessLiquidity:
+      cjFeeExcessLiquidity !== undefined && cjFeeExcessLiquidity >= 0 ? Math.floor(cjFeeExcessLiquidity) : undefined,
+  }
+}
+
+const loadSendFormPreferences = (): SendFormPreferences => {
+  if (typeof window === 'undefined') return {}
+
+  try {
+    return parseSendFormPreferences(JSON.parse(window.localStorage.getItem(SEND_FORM_PREFERENCES_STORAGE_KEY) || '{}'))
+  } catch {
+    return {}
+  }
+}
+
+const saveSendFormPreferences = (values: SendFormValues) => {
+  if (typeof window === 'undefined') return
+
+  const preferences: SendFormPreferences = {
+    txFee: values.txFee,
+    isCoinJoin: values.isCoinJoin,
+    numCollaborators: values.numCollaborators,
+    cjFeeMode: values.cjFeeMode,
+    cjFeeExcessLiquidity: values.cjFeeExcessLiquidity,
+  }
+
+  try {
+    window.localStorage.setItem(SEND_FORM_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences))
+  } catch {
+    // Ignore storage failures; the form should keep working without persistence.
+  }
+}
 
 type MaxFeeConfigMissingAlertProps = {
   onSuccess: () => void
@@ -68,7 +133,15 @@ function MaxFeeConfigMissingAlert({ onSuccess }: MaxFeeConfigMissingAlertProps) 
   )
 }
 
-const createInitialValues = (numCollaborators: number, feeConfigValues: FeeValues | undefined): SendFormValues => {
+const createInitialValues = (
+  minNumCollaborators: number,
+  feeConfigValues: FeeValues | undefined,
+  preferences: SendFormPreferences = {},
+): SendFormValues => {
+  const numCollaborators = isValidNumCollaborators(preferences.numCollaborators ?? null, minNumCollaborators)
+    ? preferences.numCollaborators
+    : initialNumCollaborators(minNumCollaborators)
+
   return {
     sourceJarIndex: INITIAL_SOURCE_JAR_INDEX ?? undefined,
     destination: {
@@ -79,11 +152,11 @@ const createInitialValues = (numCollaborators: number, feeConfigValues: FeeValue
       value: INITIAL_AMOUNT,
       isSweep: false,
     },
-    txFee: feeConfigValues?.tx_fees,
-    isCoinJoin: INITIAL_IS_COINJOIN,
+    txFee: preferences.txFee ?? feeConfigValues?.tx_fees,
+    isCoinJoin: preferences.isCoinJoin ?? INITIAL_IS_COINJOIN,
     numCollaborators,
-    cjFeeMode: INITIAL_CJ_FEE_MODE,
-    cjFeeExcessLiquidity: INITIAL_CJ_FEE_EXCESS_LIQUIDITY,
+    cjFeeMode: preferences.cjFeeMode ?? INITIAL_CJ_FEE_MODE,
+    cjFeeExcessLiquidity: preferences.cjFeeExcessLiquidity ?? INITIAL_CJ_FEE_EXCESS_LIQUIDITY,
   }
 }
 
@@ -107,13 +180,12 @@ export default function Send({ wallet }: SendProps) {
   const [alert, setAlert] = useState<SimpleAlert>()
   const [isSending, setIsSending] = useState(false)
   const [minNumCollaborators, setMinNumCollaborators] = useState(JM_MINIMUM_MAKERS_DEFAULT)
-  const initNumCollaborators = useMemo(
-    () => (isDevMode() ? DEV_INITIAL_NUM_COLLABORATORS_INPUT : initialNumCollaborators(minNumCollaborators)),
-    [minNumCollaborators],
-  )
+  const [savedFormPreferences] = useState(loadSendFormPreferences)
 
   const [feeConfigValues, reloadFeeConfigValues] = useFeeConfigValues()
-  const [currentCjFeeMode, setCurrentCjFeeMode] = useState<CjFeeMode>(INITIAL_CJ_FEE_MODE)
+  const [currentCjFeeMode, setCurrentCjFeeMode] = useState<CjFeeMode>(
+    savedFormPreferences.cjFeeMode ?? INITIAL_CJ_FEE_MODE,
+  )
   const maxFeesConfigMissing = useMemo(
     () =>
       feeConfigValues && (feeConfigValues.max_cj_fee_abs === undefined || feeConfigValues.max_cj_fee_rel === undefined),
@@ -144,8 +216,8 @@ export default function Send({ wallet }: SendProps) {
   const [showConfirmSendModal, setShowConfirmSendModal] = useState<SendFormValues>()
 
   const initialValues = useMemo(
-    () => createInitialValues(initNumCollaborators, feeConfigValues),
-    [initNumCollaborators, feeConfigValues],
+    () => createInitialValues(minNumCollaborators, feeConfigValues, savedFormPreferences),
+    [feeConfigValues, minNumCollaborators, savedFormPreferences],
   )
   const formRef = useRef<FormikProps<SendFormValues>>(null)
 
@@ -468,8 +540,9 @@ export default function Send({ wallet }: SendProps) {
         if (values.isCoinJoin && values.cjFeeMode === 'auto') {
           reloadFeeConfigValues()
         }
-        formRef.current?.resetForm({ values: initialValues })
-        setCurrentCjFeeMode(initialValues.cjFeeMode)
+        const resetValues = createInitialValues(minNumCollaborators, feeConfigValues, loadSendFormPreferences())
+        formRef.current?.resetForm({ values: resetValues })
+        setCurrentCjFeeMode(resetValues.cjFeeMode)
       }
 
       scrollToTop()
@@ -557,6 +630,7 @@ export default function Send({ wallet }: SendProps) {
         feeConfigValues={feeConfigValues}
         reloadFeeConfigValues={reloadFeeConfigValues}
         onFeeModeChange={setCurrentCjFeeMode}
+        onValuesChange={saveSendFormPreferences}
       />
 
       {showConfirmAbortModal && (

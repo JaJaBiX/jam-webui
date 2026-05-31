@@ -39,6 +39,7 @@ import { AutoCjFeeQuote, CjFeeMode, isAutoCjFeeQuoteReady } from './cjFeeQuote'
 
 type CollaborativeTransactionOptionsProps = {
   selectedAmount?: AmountValue
+  selectedDestination?: DestinationValue
   selectedNumCollaborators?: number
   sourceJarBalance?: AccountBalanceSummary
   isLoading: boolean
@@ -52,11 +53,14 @@ type CollaborativeTransactionOptionsProps = {
   setExcessLiquidity: (val: number) => void
   setAutoFeeQuote: (val: AutoCjFeeQuote | undefined) => void
   feeConfigValues?: FeeValues
+  txFee?: TxFee
+  wallet: CurrentWallet
   reloadFeeConfigValues: () => void
 }
 
 function CollaborativeTransactionOptions({
   selectedAmount,
+  selectedDestination,
   selectedNumCollaborators,
   sourceJarBalance,
   isLoading,
@@ -69,6 +73,8 @@ function CollaborativeTransactionOptions({
   excessLiquidity,
   setExcessLiquidity,
   setAutoFeeQuote,
+  txFee,
+  wallet,
 }: CollaborativeTransactionOptionsProps) {
   const { t } = useTranslation()
   const settings = useSettings()
@@ -176,8 +182,13 @@ function CollaborativeTransactionOptions({
       )}
 
       <AutoCjFeeEstimator
+        wallet={wallet}
         amountSats={amountSats}
         numCollaborators={selectedNumCollaborators ?? null}
+        destinationAddress={
+          isValidAddress(selectedDestination?.value || null) ? selectedDestination!.value! : undefined
+        }
+        txFee={txFee}
         feeMode={feeMode}
         excessLiquidity={excessLiquidity}
         onExcessLiquidityChange={setExcessLiquidity}
@@ -263,6 +274,7 @@ interface InnerSendFormProps {
   feeConfigValues?: FeeValues
   reloadFeeConfigValues: () => void
   onFeeModeChange?: (mode: CjFeeMode) => void
+  onValuesChange?: (values: SendFormValues) => void
   disabled?: boolean
 }
 
@@ -277,6 +289,7 @@ const InnerSendForm = ({
   feeConfigValues,
   reloadFeeConfigValues,
   onFeeModeChange,
+  onValuesChange,
   disabled = false,
 }: InnerSendFormProps) => {
   const { t } = useTranslation()
@@ -349,6 +362,10 @@ const InnerSendForm = ({
     (val: AutoCjFeeQuote | undefined) => setFieldValue('cjFeeQuote', val, false),
     [setFieldValue],
   )
+
+  useEffect(() => {
+    onValuesChange && onValuesChange(props.values)
+  }, [onValuesChange, props.values])
 
   // Keep sweep display in sync with the selected source jar without resetting manually entered amount.
   useEffect(() => {
@@ -437,6 +454,7 @@ const InnerSendForm = ({
           <div className={props.values.isCoinJoin ? 'mb-4 d-block' : 'd-none'}>
             <CollaborativeTransactionOptions
               selectedAmount={props.values.amount}
+              selectedDestination={props.values.destination}
               selectedNumCollaborators={props.values.numCollaborators}
               isLoading={isLoading}
               sourceJarBalance={sourceJarBalance}
@@ -450,6 +468,8 @@ const InnerSendForm = ({
               setExcessLiquidity={setExcessLiquidity}
               setAutoFeeQuote={setAutoFeeQuote}
               feeConfigValues={feeConfigValues}
+              txFee={props.values.txFee}
+              wallet={wallet}
               reloadFeeConfigValues={reloadFeeConfigValues}
             />
           </div>

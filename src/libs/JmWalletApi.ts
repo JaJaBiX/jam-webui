@@ -123,6 +123,18 @@ interface DoCoinjoinRequest {
   txfee?: number
 }
 
+interface CoinjoinFeeEstimateRequest {
+  txfee: number
+  counterparties: number
+  destination?: BitcoinAddress
+}
+
+interface CoinjoinFeeEstimateResponse {
+  txfee_sats: AmountSats
+  txfee: number
+  counterparties: number
+}
+
 interface FreezeRequest {
   utxo: UtxoId
   freeze: boolean
@@ -406,6 +418,18 @@ const postCoinjoin = async ({ token, signal, walletFileName }: WalletRequestCont
   })
 }
 
+const postCoinjoinFeeEstimate = async (
+  { token, signal, walletFileName }: WalletRequestContext,
+  req: CoinjoinFeeEstimateRequest,
+) => {
+  return await fetch(`${basePath()}/v1/wallet/${encodeURIComponent(walletFileName)}/taker/coinjoin-fee-estimate`, {
+    method: 'POST',
+    headers: { ...Helper.buildAuthHeader(token) },
+    body: JSON.stringify(req),
+    signal,
+  })
+}
+
 /**
  * Fetch the contents of JM's yigen-statement.csv file.
  *
@@ -542,6 +566,7 @@ export {
   getSession,
   postDirectSend,
   postCoinjoin,
+  postCoinjoinFeeEstimate,
   getAddressNew,
   getAddressTimelockNew,
   getWalletAll,
@@ -566,6 +591,7 @@ export {
   ApiAuthContext,
   StartSchedulerRequest,
   StartMakerRequest,
+  CoinjoinFeeEstimateResponse,
   WalletRequestContext,
   ApiToken,
   WalletFileName,

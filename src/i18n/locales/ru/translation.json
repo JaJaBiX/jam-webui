@@ -363,15 +363,21 @@
       "empty_manual_limits": "Установите ручные лимиты платы за сотрудничество, чтобы увидеть подходящие офферы."
     },
     "fee_summary": {
-      "auto_title": "Сводка по комиссии",
-      "manual_title": "Сводка по комиссии",
-      "auto_per_collaborator": "Автоматический режим установит лимиты комиссии мейкеров: {{ maxAbs }} или {{ maxRel }} на соавтора.",
-      "manual_per_collaborator": "Ручной режим использует текущие лимиты комиссии мейкеров: {{ maxAbs }} или {{ maxRel }} на соавтора.",
-      "auto_total": "Для {{ numCollaborators }} соавторов это максимальная плата за сотрудничество в этой транзакции.",
-      "manual_total": "Для {{ numCollaborators }} соавторов это максимальная плата за сотрудничество, разрешенная вашими лимитами.",
-      "auto_liquidity": "Автоматический режим выбрал {{ matching }} из {{ amountCompatible }} подходящих по сумме офферов; по настройкам соавторов и ликвидности нужно {{ required }}.",
-      "manual_liquidity": "{{ accepted }} из {{ matching }} подходящих по сумме офферов проходят ваши ручные лимиты.",
-      "total_prefix": "Максимальная плата за сотрудничество:"
+      "title": "Сводка по комиссиям",
+      "total": "Всего комиссии",
+      "collaborator_fee": "CoinJoin комиссия",
+      "bitcoin_fee": "Bitcoin mining fee",
+      "bitcoin_fee_unknown": "Известно после оценки комиссии",
+      "total_unknown": "Известно после оценки комиссии",
+      "calculating": "Считается...",
+      "details_title": "Расчет",
+      "details_total": "Общая комиссия показывается как CoinJoin комиссия плюс Bitcoin mining fee.",
+      "details_auto_cjfee": "Автоматический режим использует лимиты {{ maxAbs }} или {{ maxRel }} на соавтора. Выбрано {{ matching }} из {{ amountCompatible }} подходящих по сумме офферов; по вашим настройкам нужно {{ required }}.",
+      "details_manual_cjfee": "Ручной режим использует текущие лимиты {{ maxAbs }} или {{ maxRel }} на соавтора. {{ accepted }} из {{ matching }} подходящих по сумме офферов проходят эти лимиты.",
+      "details_mining_estimate": "Bitcoin mining fee оценивается по предварительной модели JoinMarket: {{ numCollaborators }} раз транзакция native SegWit с 3 входами и 2 выходами при {{ feeRate }}. Фактическая комиссия может измениться после ответа makers.",
+      "details_mining_loading": "Bitcoin mining fee сейчас оценивается JoinMarket.",
+      "details_mining_unavailable": "Оценка Bitcoin mining fee сейчас недоступна.",
+      "details_mining_target": "Bitcoin mining fee настроена как {{ miningFeeSetting }}. Точная сумма в sats известна после оценки комиссии JoinMarket."
     },
     "confirm_send_modal": {
       "title": "Подтвердить платеж",
